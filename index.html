@@ -279,6 +279,23 @@
   }
   .wish .emo-replay:hover{background:#fdf3dc}
 
+  /* Admin */
+  .admin-bar{
+    position:fixed;top:0;left:0;right:0;z-index:90;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;
+    background:#7a1f1f;color:#fff;padding:10px 16px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);
+  }
+  .admin-bar[hidden]{display:none}
+  .admin-bar a{color:#ffe2a8}
+  .admin-bar button{background:#fff;color:#7a1f1f;border:none;border-radius:20px;padding:6px 16px;cursor:pointer;font-weight:500}
+  .wish .wish-del{
+    position:absolute;top:10px;left:auto;right:12px;z-index:2;width:38px;height:38px;border-radius:50%;
+    border:1px solid #e3b4b4;background:#fff5f5;cursor:pointer;font-size:17px;
+  }
+  .wish .wish-del:hover{background:#ffe1e1}
+  .wish:has(.wish-del){outline:1px dashed #e3b4b4;outline-offset:3px}
+  .wish:has(.wish-del)::before{display:none}
+  .wish:has(.wish-del) p{padding-right:44px}
+
   /* Reveal */
   .reveal{opacity:0;transform:translateY(30px);transition:opacity 1s ease, transform 1s ease}
   .reveal.in{opacity:1;transform:none}
@@ -553,6 +570,12 @@
 
 <div class="toast" id="toast">Link copied!</div>
 
+<div class="admin-bar" id="adminBar" hidden>
+  <span>🔒 Admin mode — tap 🗑 on a wish to delete it</span>
+  <a href="#wishes">Go to wishes</a>
+  <button type="button" id="adminExit">Exit</button>
+</div>
+
 <script>
   /* ----- Personalised guest name: add ?to=Name to the link ----- */
   const params = new URLSearchParams(location.search);
@@ -648,8 +671,61 @@
     // text/plain avoids a CORS preflight, which Apps Script doesn't support
     const res = await fetch(SHEET_API, { method: 'POST', body: JSON.stringify(payload) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok === false) throw new Error('save failed');
-    return true;
+    if (!res.ok || data.ok === false) throw new Error(data.error || 'save failed');
+    return data;
+  }
+
+  /* ----- Admin mode: open the site with ?admin to delete wishes ----- */
+  let adminPin = null;
+  try { adminPin = sessionStorage.getItem('adminPin'); } catch (e) {}
+  const isAdmin = () => adminPin !== null;
+  async function startAdmin() {
+    const pin = prompt('Admin PIN (to delete wishes):');
+    if (pin === null) return;
+    if (SHEET_API) {
+      try {
+        const res = await fetch(SHEET_API + '?action=verify&pin=' + encodeURIComponent(pin));
+        const d = await res.json();
+        if (!d.ok) { alert('Wrong PIN.'); return; }
+      } catch (e) { alert('Could not check the PIN. Please try again.'); return; }
+    }
+    adminPin = pin;
+    try { sessionStorage.setItem('adminPin', pin); } catch (e) {}
+    showAdminBar();
+  }
+  function showAdminBar() {
+    const bar = document.getElementById('adminBar');
+    bar.hidden = false;
+    renderWishes();
+    // Skip the opening screen for the admin
+    document.getElementById('intro').classList.add('hide');
+    document.body.classList.remove('locked');
+  }
+  document.getElementById('adminExit').addEventListener('click', () => {
+    adminPin = null;
+    try { sessionStorage.removeItem('adminPin'); } catch (e) {}
+    document.getElementById('adminBar').hidden = true;
+    history.replaceState(null, '', location.pathname);
+    renderWishes();
+  });
+  async function deleteWish(i) {
+    const w = allWishes[i];
+    if (!w) return;
+    const preview = w.message.length > 80 ? w.message.slice(0, 80) + '…' : w.message;
+    if (!confirm('Delete this wish from ' + w.name + '?\n\n"' + preview + '"')) return;
+    try {
+      if (SHEET_API) {
+        await send({ type: 'delete', id: w.id, pin: adminPin });
+      } else {
+        try { localStorage.setItem('wishes', JSON.stringify(local.get('wishes').filter(x => x.id !== w.id))); } catch (e) {}
+      }
+      allWishes.splice(i, 1);
+      renderWishes();
+      toast('Wish deleted');
+    } catch (err) {
+      if (String(err.message).includes('pin')) { alert('Your PIN is no longer valid. Please log in again.'); document.getElementById('adminExit').click(); }
+      else alert('Could not delete. Please try again.');
+    }
   }
 
   /* ----- Wishes ----- */
@@ -687,12 +763,15 @@
     return '<div class="wish"><p>' + esc(w.message) + '</p><div class="by">— <b>' + esc(w.name) + '</b>' +
            (w.location ? ', ' + esc(w.location) : '') + '</div>' +
            (emo.length ? '<button type="button" class="emo-replay" data-i="' + i + '" title="Play reactions">' + esc(emo.join('')) + ' ↑</button>' : '') +
+           (isAdmin() ? '<button type="button" class="wish-del" data-i="' + i + '" title="Delete this wish" aria-label="Delete wish from ' + esc(w.name) + '">🗑</button>' : '') +
            '</div>';
   }
-  // Tap the little emoji button on a wish to replay its reactions
+  // Tap the little emoji button on a wish to replay its reactions; admin taps 🗑 to delete
   wishList.addEventListener('click', e => {
     const b = e.target.closest('.emo-replay');
     if (b) floatEmojis(getEmojis(allWishes[+b.dataset.i]?.message), { count: 22 });
+    const d = e.target.closest('.wish-del');
+    if (d && isAdmin()) deleteWish(+d.dataset.i);
   });
   // When the Wishes section first comes into view, float the emojis from recent wishes
   let playedOnView = false;
@@ -733,20 +812,25 @@
         if (!Array.isArray(allWishes)) allWishes = [];
       } catch (e) { allWishes = []; }
     } else {
-      allWishes = local.get('wishes');
+      allWishes = local.get('wishes').map((w, i) => ({ ...w, id: w.id || ('local-old-' + i) }));
     }
     renderWishes();
   }
   loadWishes();
 
+  // Admin mode starts when the link has ?admin (e.g. zainabu-weds-sinan.vercel.app/?admin)
+  if (isAdmin()) showAdminBar();
+  else if (new URLSearchParams(location.search).has('admin')) startAdmin();
+
   document.getElementById('wishForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target, msg = document.getElementById('wishMsg'), btn = f.querySelector('button');
+    const f = e.target, msg = document.getElementById('wishMsg'), btn = f.querySelector('button[type=submit]');
     const w = { type: 'wish', name: f.name.value.trim(), location: f.location.value.trim(), message: f.message.value.trim() };
     if (!w.name || !w.message) { msg.textContent = 'Please add your name and a message.'; return; }
     btn.disabled = true; msg.textContent = 'Sending...';
     try {
-      await send(w);
+      const res = await send(w);
+      w.id = (res && res.id) || ('local-' + Date.now());
       if (!SHEET_API) local.add('wishes', w);
       allWishes.unshift(w); renderWishes();
       floatEmojis(getEmojis(w.message));
