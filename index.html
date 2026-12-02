@@ -139,10 +139,12 @@
   .invite-text{font-family:'Cormorant Garamond',serif;font-size:21px;line-height:1.7;color:var(--muted);max-width:640px;margin:0 auto}
 
   /* Couple */
-  .couple{display:grid;grid-template-columns:1fr auto 1fr;gap:26px;align-items:center;margin-top:40px}
+  .couple{display:grid;grid-template-columns:1fr auto 1fr;gap:26px;align-items:stretch;margin-top:40px}
+  .couple .heart{align-self:center}
   .person{
     background:#fff;border:1px solid rgba(201,165,90,.35);border-radius:18px;padding:36px 24px;
     box-shadow:0 14px 40px rgba(15,61,51,.07);
+    display:flex;flex-direction:column;justify-content:center;
   }
   .person .role{font-size:11px;letter-spacing:.35em;text-transform:uppercase;color:var(--gold-3)}
   .person .pname{font-family:'Cormorant Garamond',serif;font-size:30px;font-weight:600;color:var(--green);margin:10px 0 14px;letter-spacing:.03em}
@@ -305,7 +307,7 @@
   .toast.show{opacity:1;transform:translateX(-50%)}
 
   @media (max-width:720px){
-    .couple{grid-template-columns:1fr}
+    .couple{grid-template-columns:1fr;grid-template-rows:1fr auto 1fr}
     .heart{font-size:44px}
     .events{grid-template-columns:1fr}
     .unit{width:74px;padding:16px 0}
@@ -387,7 +389,7 @@
         <div class="role">The Bride</div>
         <div class="pname">ZAINABU RIZA K</div>
         <div class="of">Daughter of</div>
-        <div class="parent">Abdul Razak K V T</div>
+        <div class="parent">Abdul Razak K V T &amp; Sajitha K</div>
         <div class="of">Grand daughter of</div>
         <div class="parent">Chappan Muhammad Kunji Haji &amp;<br>Zainaba K V T</div>
         <div class="home">Rahath<br>Koranpeedika, Kannur</div>
@@ -397,7 +399,7 @@
         <div class="role">The Groom</div>
         <div class="pname">MUHAMMED SINAN</div>
         <div class="of">Son of</div>
-        <div class="parent">Basheer K V</div>
+        <div class="parent">Basheer K V &amp; Rahmathbi C P</div>
         <div class="home">Rufaidas<br>Pushpagiri, Thaliparamba</div>
       </div>
     </div>
